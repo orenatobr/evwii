@@ -4,8 +4,8 @@
 >
 > This fork is based on upstream `v0.4` (commit `978b006`) and adds:
 > - **Finer TV viewport width presets:** 720, 712, 704, 696, 688, 680, 672, 656, 640.
-> - **Finer TV viewport height presets (480p):** 480, 472, 464, 456, 448, 440, 432.
-> - **Finer TV viewport height presets (576i):** 576, 560, 544, 528, 512, 496, 480.
+> - **Finer TV viewport height presets (480p):** 480 down to 400 in steps of 4 lines.
+> - **Finer TV viewport height presets (576i):** 576 down to 448 in steps of 4 lines.
 >
 > All presets are centered and the original preset values are unchanged, so existing configs keep working. For example, 688 wide by 456 high hides the black borders of injected Wii games on a 16:9 TV without editing the JSON.
 >
@@ -17,7 +17,7 @@ Note that the plugin will not be active when booting vWii mode using the [Boot S
 
 ## Features
 - Allows enabling the 4 second power button press to force power off while in vWii mode.
-- Allows setting custom viewport values in the DMCU firmware. This can undo the forced cropping of overscan in vWii mode. The TV viewport has fine, centered presets (width 720 to 640 and height 480/576i down to 432/480 in steps of 4 to 8 px), so the image can be zoomed just enough to hide the black borders without editing the JSON.
+- Allows setting custom viewport values in the DMCU firmware. This can undo the forced cropping of overscan in vWii mode. The TV viewport has fine, centered presets (width 720 to 640 in steps of 4 to 16 px, height 480p down to 400 and 576i down to 448 in steps of 4 lines), so the image can be zoomed just enough to hide the black borders without editing the JSON.
 - Allows fully replacing the DMCU firmware using a file loaded from the SD Card (`wiiu/dmcu.d.hex`).
 
 ## Examples

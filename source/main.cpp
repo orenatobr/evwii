@@ -51,27 +51,86 @@ static std::pair<const char*, DMCUViewportAxis> viewportWidthPresetsTV[] = {
     { "Keep default", { 0xffff, 0xffff, 0xffff } }
 };
 
-static std::pair<const char*, DMCUViewportAxis> viewportHeightPresetsTV[] = {
+static constexpr std::pair<const char*, DMCUViewportAxis> viewportHeightPresetsTV[] = {
     { "480", { 0, 480, 480 } },
+    { "476", { 2, 476, 480 } },
     { "472", { 4, 472, 480 } },
+    { "468", { 6, 468, 480 } },
     { "464", { 8, 464, 480 } },
+    { "460", { 10, 460, 480 } },
     { "456", { 12, 456, 480 } },
+    { "452", { 14, 452, 480 } },
     { "448", { 16, 448, 480 } },
+    { "444", { 18, 444, 480 } },
     { "440", { 20, 440, 480 } },
+    { "436", { 22, 436, 480 } },
     { "432", { 24, 432, 480 } },
+    { "428", { 26, 428, 480 } },
+    { "424", { 28, 424, 480 } },
+    { "420", { 30, 420, 480 } },
+    { "416", { 32, 416, 480 } },
+    { "412", { 34, 412, 480 } },
+    { "408", { 36, 408, 480 } },
+    { "404", { 38, 404, 480 } },
+    { "400", { 40, 400, 480 } },
     { "Keep default", { 0xffff, 0xffff, 0xffff } }
 };
 
-static std::pair<const char*, DMCUViewportAxis> viewportHeightPresetsTV_576i[] = {
+static constexpr std::pair<const char*, DMCUViewportAxis> viewportHeightPresetsTV_576i[] = {
     { "576", { 0, 576, 576 } },
+    { "572", { 2, 572, 576 } },
+    { "568", { 4, 568, 576 } },
+    { "564", { 6, 564, 576 } },
     { "560", { 8, 560, 576 } },
+    { "556", { 10, 556, 576 } },
+    { "552", { 12, 552, 576 } },
+    { "548", { 14, 548, 576 } },
     { "544", { 16, 544, 576 } },
+    { "540", { 18, 540, 576 } },
+    { "536", { 20, 536, 576 } },
+    { "532", { 22, 532, 576 } },
     { "528", { 24, 528, 576 } },
+    { "524", { 26, 524, 576 } },
+    { "520", { 28, 520, 576 } },
+    { "516", { 30, 516, 576 } },
     { "512", { 32, 512, 576 } },
+    { "508", { 34, 508, 576 } },
+    { "504", { 36, 504, 576 } },
+    { "500", { 38, 500, 576 } },
     { "496", { 40, 496, 576 } },
+    { "492", { 42, 492, 576 } },
+    { "488", { 44, 488, 576 } },
+    { "484", { 46, 484, 576 } },
     { "480", { 48, 480, 576 } },
+    { "476", { 50, 476, 576 } },
+    { "472", { 52, 472, 576 } },
+    { "468", { 54, 468, 576 } },
+    { "464", { 56, 464, 576 } },
+    { "460", { 58, 460, 576 } },
+    { "456", { 60, 456, 576 } },
+    { "452", { 62, 452, 576 } },
+    { "448", { 64, 448, 576 } },
     { "Keep default", { 0xffff, 0xffff, 0xffff } }
 };
+
+// TV height presets are centered and go down in steps of 4 lines, so start is
+// always even (an odd start could swap the fields of an interlaced picture)
+template<size_t N>
+static constexpr bool isFineHeightTable(const std::pair<const char*, DMCUViewportAxis> (&presets)[N], size_t full, size_t smallest)
+{
+    // the last entry is "Keep default"
+    for (size_t i = 0; i + 1 < N; i++) {
+        const DMCUViewportAxis& p = presets[i].second;
+        if (p.start != 2 * i || p.size != full - 4 * i || p.end != full) {
+            return false;
+        }
+    }
+
+    return presets[N - 2].second.size == smallest;
+}
+
+static_assert(isFineHeightTable(viewportHeightPresetsTV, 480, 400));
+static_assert(isFineHeightTable(viewportHeightPresetsTV_576i, 576, 448));
 
 static std::pair<const char*, DMCUViewportAxis> viewportWidthPresetsDRC[] = {
     { "720", { 0, 720, 720 } },
