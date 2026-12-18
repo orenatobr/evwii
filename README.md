@@ -9,7 +9,9 @@
 >
 > All presets are centered and the original preset values are unchanged, so existing configs keep working. For example, 688 wide by 456 high hides the black borders of injected Wii games on a 16:9 TV without editing the JSON.
 >
-> **Black bars on the sides?** The viewport must match the picture the game sends, and that differs by game. A standard Wii SDK game (for example Fire Emblem: Radiant Dawn) draws 640 pixels at x=40 of the 720 pixel signal, so the width that fills the screen is `640` (40/640/720). A wider viewport such as `688` (16/688/720, the width Nintendont uses with its Video Width 688 option) leaves `(688 - 640) / 2 = 24` black pixels on each side of such a game. The width is global, so pick the one of the games you play most, or use `640` here and in Nintendont. `tools/wii_viewport.py main.dol` reads the video mode tables of a game and prints the width that fits it (`python3 -m unittest discover -s tests` runs its tests).
+> **Black bars on the sides?** The viewport must match the picture the game sends, and that differs by game. A standard Wii SDK game (for example Fire Emblem: Radiant Dawn) draws 640 pixels at x=40 of the 720 pixel signal, so the width that fills the screen is `640` (40/640/720). Nintendont with its Video Width 688 option draws 688 pixels at x=16, so it needs `688` (16/688/720); with `640` it loses 24 pixels on each side. One width cannot fit both, so the TV width is chosen **per title**: GameCube titles (a Nintendont forwarder WUP, whose title ID is `0005xxxx` plus the GameCube game ID, which always starts with `G`) use **TV Viewport Width (GameCube)**, default `688`; every other title uses **TV Viewport Width**. The height settings are shared. `tools/wii_viewport.py main.dol` reads the video mode tables of a Wii game and prints the width that fits it (`python3 -m unittest discover -s tests` runs its tests). When a title starts, evWii logs its title ID and the width it picked (`evWii: title ..., GameCube TV width`) through `OSReport`.
+>
+> Limit: a GameCube game started from the Homebrew Launcher or the Wii menu, not from its own WUP forwarder, is not seen as a GameCube title and gets the regular width.
 >
 > Test builds: [Releases](https://github.com/orenatobr/evwii/releases). They are not yet verified on hardware beyond compiling. Changes to this repository are merged only through pull requests approved by the owner. Licensed GPL-2.0, same as upstream.
 
@@ -20,6 +22,7 @@ Note that the plugin will not be active when booting vWii mode using the [Boot S
 ## Features
 - Allows enabling the 4 second power button press to force power off while in vWii mode.
 - Allows setting custom viewport values in the DMCU firmware. This can undo the forced cropping of overscan in vWii mode. The TV viewport has fine, centered presets (width 720 to 640 in steps of 4 to 16 px, height 480p down to 400 and 576i down to 448 in steps of 4 lines), so the image can be zoomed just enough to hide the black borders without editing the JSON.
+- Picks the TV viewport width per title: a separate width for GameCube (Nintendont) titles, so Nintendont at 688 is not cropped while Wii games use 640.
 - Allows fully replacing the DMCU firmware using a file loaded from the SD Card (`wiiu/dmcu.d.hex`).
 
 ## Examples

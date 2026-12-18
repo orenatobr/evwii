@@ -12,6 +12,9 @@
 
 #include <coreinit/mcp.h>
 #include <coreinit/debug.h>
+#include <coreinit/title.h>
+
+#include "title_kind.h"
 
 WUPS_PLUGIN_NAME("evWii");
 WUPS_PLUGIN_DESCRIPTION("Patches to enhance the vWii mode");
@@ -155,6 +158,10 @@ static bool enable4sPower = true;
 
 static bool dmcuLoadFromSD = false;
 
+// TV viewport width for GameCube titles (Nintendont). Nintendont draws 688
+// pixels wide, which a viewport made for 640 pixel Wii games would crop.
+static DMCUViewportAxis dmcuTVGameCubeWidth = { 16, 688, 720 };
+
 static DMCUViewport dmcuTVViewport = {
     { 8, 704, 720 },
     { 0, 480, 480 },
@@ -252,6 +259,10 @@ INITIALIZE_PLUGIN()
     WUPS_ReadUShortWithDefault(nullptr, "dmcuTV576i_xSize", dmcuTVViewport_576i.x.size);
     WUPS_ReadUShortWithDefault(nullptr, "dmcuTV576i_ySize", dmcuTVViewport_576i.y.size);
 
+    WUPS_ReadUShortWithDefault(nullptr, "dmcuTVGC_xStart", dmcuTVGameCubeWidth.start);
+    WUPS_ReadUShortWithDefault(nullptr, "dmcuTVGC_xEnd", dmcuTVGameCubeWidth.end);
+    WUPS_ReadUShortWithDefault(nullptr, "dmcuTVGC_xSize", dmcuTVGameCubeWidth.size);
+
     WUPS_ReadUShortWithDefault(nullptr, "dmcuDRC_xStart", dmcuDRCViewport.x.start);
     WUPS_ReadUShortWithDefault(nullptr, "dmcuDRC_yStart", dmcuDRCViewport.y.start);
     WUPS_ReadUShortWithDefault(nullptr, "dmcuDRC_xEnd", dmcuDRCViewport.x.end);
@@ -323,6 +334,12 @@ void selectDMCUViewportCallback(ConfigItemMultipleValues* item, uint32_t i)
         WUPSStorageAPI::Store<int>("dmcuTV576i_yStart", dmcuTVViewport_576i.y.start);
         WUPSStorageAPI::Store<int>("dmcuTV576i_yEnd", dmcuTVViewport_576i.y.end);
         WUPSStorageAPI::Store<int>("dmcuTV576i_ySize", dmcuTVViewport_576i.y.size);
+    } else if (strcmp(item->identifier, "dmcuTVViewportWidthGameCube") == 0) {
+        dmcuTVGameCubeWidth = viewportWidthPresetsTV[i].second;
+
+        WUPSStorageAPI::Store<int>("dmcuTVGC_xStart", dmcuTVGameCubeWidth.start);
+        WUPSStorageAPI::Store<int>("dmcuTVGC_xEnd", dmcuTVGameCubeWidth.end);
+        WUPSStorageAPI::Store<int>("dmcuTVGC_xSize", dmcuTVGameCubeWidth.size);
     } else if (strcmp(item->identifier, "dmcuDRCViewportWidth") == 0) {
         dmcuDRCViewport.x = viewportWidthPresetsDRC[i].second;
 
@@ -407,6 +424,9 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
         dcmuCat.add(CreateDmcuViewportAxisConfigItem("dmcuTVViewportHeight576i", "TV Viewport Height (576i)",
                                                      viewportHeightPresetsTV_576i, dmcuTVViewport_576i.y));
 
+        dcmuCat.add(CreateDmcuViewportAxisConfigItem("dmcuTVViewportWidthGameCube", "TV Viewport Width (GameCube)",
+                                                     viewportWidthPresetsTV, dmcuTVGameCubeWidth));
+
         dcmuCat.add(CreateDmcuViewportAxisConfigItem("dmcuDRCViewportWidth", "DRC Viewport Width",
                                                      viewportWidthPresetsDRC, dmcuDRCViewport.x));
         dcmuCat.add(CreateDmcuViewportAxisConfigItem("dmcuDRCViewportHeight", "DRC Viewport Height",
@@ -442,7 +462,7 @@ template<typename ...Args> std::string string_format(const std::string& format, 
     return std::string(buf.get(), buf.get() + size - 1);
 }
 
-static std::string GenerateDMCUPatch()
+static std::string GenerateDMCUPatch(bool gameCube)
 {
 #define SPLIT_USHORT(x) x >> 8, x & 0xff
     std::string patch;
@@ -450,83 +470,91 @@ static std::string GenerateDMCUPatch()
     // TODO find a better way to do those viewport patches
     // Maybe replace the setviewport function and check for yEnd to determine 576i or not?
 
+    // GameCube titles take their own TV width, everything else the regular one
+    DMCUViewport tv = dmcuTVViewport;
+    DMCUViewport tv576i = dmcuTVViewport_576i;
+    if (gameCube) {
+        tv.x = dmcuTVGameCubeWidth;
+        tv576i.x = dmcuTVGameCubeWidth;
+    }
+
     // TV
-    if (dmcuTVViewport.y.start != 0xffff) {
-        patch += string_format("@0A0D CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.start));
-        patch += string_format("@0ADF 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.start));
-        patch += string_format("@1C5D CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.start));
-        patch += string_format("@1DDE CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.start));
+    if (tv.y.start != 0xffff) {
+        patch += string_format("@0A0D CE %02X %02X\n", SPLIT_USHORT(tv.y.start));
+        patch += string_format("@0ADF 18 CE %02X %02X\n", SPLIT_USHORT(tv.y.start));
+        patch += string_format("@1C5D CE %02X %02X\n", SPLIT_USHORT(tv.y.start));
+        patch += string_format("@1DDE CC %02X %02X\n", SPLIT_USHORT(tv.y.start));
     }
 
-    if (dmcuTVViewport.x.start != 0xffff) {
-        patch += string_format("@0A11 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.start));
-        patch += string_format("@0AE5 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.start));
-        patch += string_format("@1C61 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.start));
-        patch += string_format("@1DE3 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.start));
+    if (tv.x.start != 0xffff) {
+        patch += string_format("@0A11 CE %02X %02X\n", SPLIT_USHORT(tv.x.start));
+        patch += string_format("@0AE5 18 CE %02X %02X\n", SPLIT_USHORT(tv.x.start));
+        patch += string_format("@1C61 CE %02X %02X\n", SPLIT_USHORT(tv.x.start));
+        patch += string_format("@1DE3 CC %02X %02X\n", SPLIT_USHORT(tv.x.start));
     }
 
-    if (dmcuTVViewport.y.size != 0xffff) {
-        patch += string_format("@0A21 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.size));
-        patch += string_format("@0AF3 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.size));
-        patch += string_format("@1C71 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.size));
-        patch += string_format("@1DF4 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.size));
+    if (tv.y.size != 0xffff) {
+        patch += string_format("@0A21 CC %02X %02X\n", SPLIT_USHORT(tv.y.size));
+        patch += string_format("@0AF3 CC %02X %02X\n", SPLIT_USHORT(tv.y.size));
+        patch += string_format("@1C71 CC %02X %02X\n", SPLIT_USHORT(tv.y.size));
+        patch += string_format("@1DF4 CC %02X %02X\n", SPLIT_USHORT(tv.y.size));
     }
 
-    if (dmcuTVViewport.x.size != 0xffff) {
-        patch += string_format("@0A24 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.size));
-        patch += string_format("@0AF6 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.size));
-        patch += string_format("@1C74 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.size));
-        patch += string_format("@1DF7 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.size));
+    if (tv.x.size != 0xffff) {
+        patch += string_format("@0A24 CE %02X %02X\n", SPLIT_USHORT(tv.x.size));
+        patch += string_format("@0AF6 CE %02X %02X\n", SPLIT_USHORT(tv.x.size));
+        patch += string_format("@1C74 CE %02X %02X\n", SPLIT_USHORT(tv.x.size));
+        patch += string_format("@1DF7 CE %02X %02X\n", SPLIT_USHORT(tv.x.size));
     }
 
-    if (dmcuTVViewport.y.end != 0xffff) {
-        patch += string_format("@0A15 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.end));
-        patch += string_format("@0AEB CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.end));
-        patch += string_format("@1C65 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.end));
-        patch += string_format("@1DE8 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.y.end));
+    if (tv.y.end != 0xffff) {
+        patch += string_format("@0A15 18 CE %02X %02X\n", SPLIT_USHORT(tv.y.end));
+        patch += string_format("@0AEB CE %02X %02X\n", SPLIT_USHORT(tv.y.end));
+        patch += string_format("@1C65 18 CE %02X %02X\n", SPLIT_USHORT(tv.y.end));
+        patch += string_format("@1DE8 18 CE %02X %02X\n", SPLIT_USHORT(tv.y.end));
     }
 
-    if (dmcuTVViewport.x.end != 0xffff) {
-        patch += string_format("@0A1B 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.end));
-        patch += string_format("@0AEF CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.end));
-        patch += string_format("@1C6B 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.end));
-        patch += string_format("@1DEE 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport.x.end));
+    if (tv.x.end != 0xffff) {
+        patch += string_format("@0A1B 18 CE %02X %02X\n", SPLIT_USHORT(tv.x.end));
+        patch += string_format("@0AEF CE %02X %02X\n", SPLIT_USHORT(tv.x.end));
+        patch += string_format("@1C6B 18 CE %02X %02X\n", SPLIT_USHORT(tv.x.end));
+        patch += string_format("@1DEE 18 CE %02X %02X\n", SPLIT_USHORT(tv.x.end));
     }
 
-    if (dmcuTVViewport_576i.y.start != 0xffff) {
-        patch += string_format("@0A9C CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.start));
-        patch += string_format("@1CE3 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.start));
-        patch += string_format("@1E3E CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.start));
+    if (tv576i.y.start != 0xffff) {
+        patch += string_format("@0A9C CC %02X %02X\n", SPLIT_USHORT(tv576i.y.start));
+        patch += string_format("@1CE3 CE %02X %02X\n", SPLIT_USHORT(tv576i.y.start));
+        patch += string_format("@1E3E CE %02X %02X\n", SPLIT_USHORT(tv576i.y.start));
     }
 
-    if (dmcuTVViewport_576i.x.start != 0xffff) {
-        patch += string_format("@0AA1 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.start));
-        patch += string_format("@1CE7 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.start));
-        patch += string_format("@1E42 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.start));
+    if (tv576i.x.start != 0xffff) {
+        patch += string_format("@0AA1 CC %02X %02X\n", SPLIT_USHORT(tv576i.x.start));
+        patch += string_format("@1CE7 CE %02X %02X\n", SPLIT_USHORT(tv576i.x.start));
+        patch += string_format("@1E42 CE %02X %02X\n", SPLIT_USHORT(tv576i.x.start));
     }
 
-    if (dmcuTVViewport_576i.y.size != 0xffff) {
-        patch += string_format("@0AB2 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.size));
-        patch += string_format("@1CF7 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.size));
-        patch += string_format("@1E50 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.size));
+    if (tv576i.y.size != 0xffff) {
+        patch += string_format("@0AB2 CC %02X %02X\n", SPLIT_USHORT(tv576i.y.size));
+        patch += string_format("@1CF7 CC %02X %02X\n", SPLIT_USHORT(tv576i.y.size));
+        patch += string_format("@1E50 CC %02X %02X\n", SPLIT_USHORT(tv576i.y.size));
     }
 
-    if (dmcuTVViewport_576i.x.size != 0xffff) {
-        patch += string_format("@0AB5 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.size));
-        patch += string_format("@1CFA CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.size));
-        patch += string_format("@1E53 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.size));
+    if (tv576i.x.size != 0xffff) {
+        patch += string_format("@0AB5 CE %02X %02X\n", SPLIT_USHORT(tv576i.x.size));
+        patch += string_format("@1CFA CE %02X %02X\n", SPLIT_USHORT(tv576i.x.size));
+        patch += string_format("@1E53 CE %02X %02X\n", SPLIT_USHORT(tv576i.x.size));
     }
 
-    if (dmcuTVViewport_576i.y.end != 0xffff) {
-        patch += string_format("@0AA6 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.end));
-        patch += string_format("@1CEB 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.end));
-        patch += string_format("@1E46 CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.y.end));
+    if (tv576i.y.end != 0xffff) {
+        patch += string_format("@0AA6 18 CE %02X %02X\n", SPLIT_USHORT(tv576i.y.end));
+        patch += string_format("@1CEB 18 CE %02X %02X\n", SPLIT_USHORT(tv576i.y.end));
+        patch += string_format("@1E46 CC %02X %02X\n", SPLIT_USHORT(tv576i.y.end));
     }
 
-    if (dmcuTVViewport_576i.x.end != 0xffff) {
-        patch += string_format("@0AAC 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.end));
-        patch += string_format("@1CF1 18 CE %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.end));
-        patch += string_format("@1E4B CC %02X %02X\n", SPLIT_USHORT(dmcuTVViewport_576i.x.end));
+    if (tv576i.x.end != 0xffff) {
+        patch += string_format("@0AAC 18 CE %02X %02X\n", SPLIT_USHORT(tv576i.x.end));
+        patch += string_format("@1CF1 18 CE %02X %02X\n", SPLIT_USHORT(tv576i.x.end));
+        patch += string_format("@1E4B CC %02X %02X\n", SPLIT_USHORT(tv576i.x.end));
     }
 
     // DRC
@@ -654,7 +682,14 @@ DECL_FUNCTION(MCPError, MCP_CompatLoadAVFile, int32_t handle, void *ptr, uint32_
         return res;
     }
 
-    std::string patch = GenerateDMCUPatch();
+    // The process that sets up vWii is the title being launched
+    const uint64_t titleId = OSGetTitleID();
+    const bool gameCube = IsGameCubeTitle(titleId);
+    if (ptr) {
+        OSReport("evWii: title %016llX, %s TV width\n", (unsigned long long) titleId, gameCube ? "GameCube" : "regular");
+    }
+
+    std::string patch = GenerateDMCUPatch(gameCube);
     if (!patch.empty()) {
         if (ptr) {
             char* buf = (char*) ptr + strlen((char*) ptr);
