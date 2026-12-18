@@ -7,6 +7,10 @@ does not draw on stays black. So the viewport that fills the screen is the one
 that matches the picture the game sends: the ``viXOrigin`` and ``viWidth`` of
 its ``GXRModeObj`` video mode tables (libogc and the Nintendo SDK).
 
+Only the width is reported. The height a game shows is not in these tables:
+games usually run them through GXAdjustForOverscan, which trims lines (Fire
+Emblem: Radiant Dawn passes 16, so 480 lines become 448 at y=16).
+
 Usage:
     wii_viewport.py main.dol [main.dol ...]
 
@@ -51,23 +55,10 @@ class VideoMode:
         return TV_MODES.get(self.tv_mode, f"mode {self.tv_mode:#x}")
 
     @property
-    def total_lines(self) -> int:
-        """Lines of the signal this mode lives in (480 or 576)."""
-        return 576 if self.height > 480 else 480
-
-    @property
     def viewport_x(self) -> tuple[int, int, int]:
         """The evWii width (start, size, end) that shows exactly this picture."""
         return self.x_origin, self.width, SIGNAL_WIDTH
 
-    @property
-    def viewport_y(self) -> tuple[int, int, int]:
-        """The evWii height (start, size, end), centered with an even start.
-
-        An odd start could swap the fields of an interlaced picture.
-        """
-        start = (self.total_lines - self.height) // 2
-        return start - start % 2, self.height, self.total_lines
 
 
 def _sections(dol: bytes) -> list[tuple[int, int, int]]:
@@ -107,15 +98,14 @@ def find_modes(dol: bytes) -> list[VideoMode]:
 
 
 def report(path: Path) -> str:
-    """Describe the viewports that fit the game of ``path``."""
+    """Describe the widths that fit the game of ``path``."""
     modes = find_modes(path.read_bytes())
     if not modes:
         return f"{path}: no video mode table found"
     lines = [f"{path}:"]
     for m in modes:
-        x, y = m.viewport_x, m.viewport_y
-        lines.append(f"  {m.address:#010x} {m.name:<13} picture {m.width}x{m.height} at x={m.x_origin}"
-                     f" -> width {x[1]} ({x[0]}/{x[1]}/{x[2]}), height {y[1]} ({y[0]}/{y[1]}/{y[2]})")
+        x = m.viewport_x
+        lines.append(f"  {m.address:#010x} {m.name:<13} picture {m.width} wide at x={m.x_origin} -> width {x[1]} ({x[0]}/{x[1]}/{x[2]})")
     widths = sorted({m.width for m in modes})
     lines.append(f"  widths used: {', '.join(map(str, widths))}")
     return "\n".join(lines)

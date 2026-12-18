@@ -44,10 +44,6 @@ class FindModes(unittest.TestCase):
         self.assertNotEqual(m.viewport_x, (16, 688, 720))
         self.assertEqual((m.x_origin - 16), 24)
 
-    def test_pal_height_is_centered_with_even_start(self) -> None:
-        pal = [m for m in wv.find_modes(make_dol(RADIANT_DAWN)) if m.name == "PAL 576i"][0]
-        self.assertEqual(pal.viewport_y, (24, 528, 576))  # the game's 23 rounds up to an even start
-
     def test_noise_is_ignored(self) -> None:
         self.assertEqual(wv.find_modes(make_dol(bytes(range(256)) * 8)), [])
 
