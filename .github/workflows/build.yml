@@ -7,6 +7,10 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@master
+    - name: Test title detection
+      run: |
+        g++ -std=c++20 -Wall -Isource tests/test_title_kind.cpp -o test_title_kind
+        ./test_title_kind
     - name: Build binary
       run: |
         docker build -t evwii_builder .
